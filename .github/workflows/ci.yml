@@ -1,0 +1,72 @@
+name: Quality
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.30'
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked python scripts/check_release.py --history
+      - run: uv run --locked pytest -q
+      - run: uv run --locked python scripts/evaluate.py
+      - run: uv run --locked python scripts/evaluate_intelligence.py
+      - run: uv run --locked python scripts/evaluate_answers.py
+      - run: uv run --locked python scripts/evaluate_evidence.py --split test
+      - name: Check requirements exports
+        if: matrix.python == '3.12'
+        run: |
+          uv export --locked --no-dev --no-hashes --format requirements-txt -o requirements.txt > /dev/null
+          uv export --locked --no-dev --no-hashes --format requirements-txt --extra ml -o requirements-ml.txt > /dev/null
+          uv export --locked --no-dev --no-hashes --format requirements-txt --extra ml --extra local -o requirements-local.txt > /dev/null
+          git diff --exit-code -- requirements.txt requirements-ml.txt requirements-local.txt
+      - name: Audit all locked packages
+        if: matrix.python == '3.12'
+        run: uv run --locked python scripts/audit_dependencies.py
+
+  local-ocr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.30'
+          python-version: '3.12'
+          enable-cache: true
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+      - run: uv sync --locked
+      - run: MODULEMATE_TEST_OCR=1 uv run --locked pytest tests/test_ocr.py -q
+
+  local-models:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.30'
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --locked --extra ml
+      - run: uv run --locked --extra ml python scripts/prepare_models.py
+      - run: uv run --locked --extra ml python scripts/prepare_support_model.py
+      - run: MODULEMATE_TEST_LOCAL_ML=1 uv run --locked --extra ml pytest tests/test_local_models.py -q
+      - run: uv run --locked --extra ml python scripts/evaluate_intelligence.py --local-ml
+      - run: uv run --locked --extra ml python scripts/evaluate_answers.py --local-ml
+      - run: uv run --locked --extra ml python scripts/evaluate_answers.py --local-ml --challenge

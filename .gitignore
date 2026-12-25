@@ -1,0 +1,32 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.DS_Store
+# All private runtime content and historical corpora stay out of Git.
+data/
+corpus/
+index_store/
+results/
+*.sqlite*
+*.db
+*.db-*
+backups/
+.coverage
+htmlcov/
+
+# Downloaded model files, including custom caches inside a checkout
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.bin
+*.joblib
+*.pkl
